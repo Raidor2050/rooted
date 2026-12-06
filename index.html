@@ -144,6 +144,11 @@ h1 em { font-style: italic; color: var(--accent); }
 .r + .r { border-top: 1px solid var(--rule); }
 .r .tx { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .r .meta { font-size: 12px; color: var(--ink-4); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.r button.tx.edit { background: none; border: 0; padding: 0; font: inherit; color: inherit; text-align: left; white-space: nowrap; cursor: text; border-radius: 4px; }
+@media (hover: hover) { .r button.tx.edit:hover { color: var(--accent); } }
+.r .meta.soon { color: var(--accent); }
+.r .meta.late { color: #f08a7a; }
+.link.danger { color: #f08a7a; }
 .r.done .tx { color: var(--ink-4); text-decoration: line-through; text-decoration-color: var(--ink-4); }
 .r .p1 { color: var(--crit); } .r .p2 { color: var(--warn); }
 .check { width: 22px; height: 22px; flex: none; border: 0; padding: 0; background: none; cursor: pointer; color: var(--ink-4); border-radius: 50%; }
@@ -326,7 +331,7 @@ textarea.in { min-height: 84px; resize: vertical; }
       <div class="mlabel">Tasks<small id="taskNote"></small></div>
       <div class="body">
         <div class="rows" id="tasks"></div>
-        <form class="add" id="addTask"><span class="quiet">+</span><input id="addTaskIn" placeholder="Add a task for today" aria-label="Add a task for today" spellcheck="false"></form>
+        <form class="add" id="addTask"><span class="quiet">+</span><input id="addTaskIn" placeholder="Add a task for today · try “pay rent by friday”" aria-label="Add a task for today" spellcheck="false"></form>
         <div class="habits" id="habits"></div>
         <div class="session" id="session"></div>
       </div>
@@ -647,11 +652,13 @@ textarea.in { min-height: 84px; resize: vertical; }
   const loadRef = (ref, q = '') => (S.refs[ref + q] ||= api('/r/' + ref + q).catch(() => []));
 
   // ---------- sheet (vaul-style) ----------
-  let lastFocus = null;
-  function openSheet(k, prefill = {}) {
+  let lastFocus = null, editing = null, armed = 0;
+  function openSheet(k, prefill = {}, editId = null) {
     if (!S.live) { window.open(url('/'), '_blank', 'noopener'); return; }
     lastFocus = document.activeElement;
-    kind = k; ls.set('kind', k);
+    editing = editId;
+    $('kinds').hidden = !!editId;
+    kind = k; if (!editId) ls.set('kind', k);
     $('scrim').hidden = false; $('sheet').hidden = false;
     renderKinds(); renderFields(prefill);
     requestAnimationFrame(() => { $('scrim').classList.add('open'); $('sheet').classList.add('open'); });
@@ -659,7 +666,7 @@ textarea.in { min-height: 84px; resize: vertical; }
   }
   function closeSheet() {
     $('scrim').classList.remove('open'); $('sheet').classList.remove('open');
-    setTimeout(() => { $('scrim').hidden = true; $('sheet').hidden = true; }, reduce ? 0 : 500);
+    setTimeout(() => { $('scrim').hidden = true; $('sheet').hidden = true; editing = null; $('kinds').hidden = false; }, reduce ? 0 : 500);
     if (lastFocus && lastFocus.focus) lastFocus.focus();
   }
   $('scrim').addEventListener('click', closeSheet);
@@ -668,7 +675,7 @@ textarea.in { min-height: 84px; resize: vertical; }
     for (const [key, c] of Object.entries(CAPTURE)) {
       k.append(h('button', { type: 'button', class: 'kind', role: 'tab', 'aria-selected': String(key === kind), onclick: () => vt(() => { kind = key; ls.set('kind', key); renderKinds(); renderFields(); }) }, c.label, c.vault && isLocked(c.vault) ? ' ◆' : ''));
     }
-    $('sheetTitle').textContent = CAPTURE[kind].label;
+    $('sheetTitle').textContent = editing ? 'Edit ' + CAPTURE[kind].label.toLowerCase() : CAPTURE[kind].label;
   }
   function renderFields(prefill = {}) {
     const c = CAPTURE[kind];
@@ -688,6 +695,16 @@ textarea.in { min-height: 84px; resize: vertical; }
       if (f.t === 'textarea' && dv) el.value = dv;
       root.append(h('label', { class: 'fld' + (f.full ? ' full' : ''), for: id }, h('span', {}, f.l + (f.req ? ' *' : '')), el));
     }
+    if (editing) {
+      // two clicks, so a stray click never removes anything (it stays restorable in Rooted's trash)
+      armed = 0;
+      const del = h('button', { type: 'button', class: 'link danger', onclick: async () => {
+        if (Date.now() - armed > 3000) { armed = Date.now(); del.textContent = 'Click again to delete'; return; }
+        try { await api(CAPTURE[kind].ep + '/' + editing, { method: 'DELETE' }); toast(CAPTURE[kind].label + ' deleted'); closeSheet(); refresh(); }
+        catch (err) { $('sheetMsg').textContent = err.message; $('sheetMsg').className = 'err'; }
+      } }, 'Delete');
+      root.append(h('div', { class: 'full' }, del));
+    }
   }
   function collect(c) {
     const body = { ...(c.fixed || {}) };
@@ -695,7 +712,7 @@ textarea.in { min-height: 84px; resize: vertical; }
       const el = $('f-' + kind + '-' + f.n);
       let v = el.value.trim();
       if (f.req && !v) throw Object.assign(new Error(f.l + ' is required.'), { el });
-      if (v === '') continue;
+      if (v === '') { if (editing) body[f.n] = null; continue; } // editing: an emptied field is cleared
       if (f.t === 'money') { const n = Math.round(parseFloat(v.replace(/[, ]/g, '')) * 100); if (!(n > 0)) throw Object.assign(new Error('Enter an amount above zero.'), { el }); v = n; }
       else if (f.t === 'datetime') v = fromLocal(v);
       else if (f.t === 'tags') v = v.split(',').map((s) => s.trim()).filter(Boolean);
@@ -710,7 +727,11 @@ textarea.in { min-height: 84px; resize: vertical; }
     let body;
     try { body = collect(c); } catch (err) { $('sheetMsg').textContent = err.message; $('sheetMsg').className = 'err'; err.el && err.el.focus(); return; }
     $('sheetGo').disabled = true;
-    try { await api(typeof c.ep === 'function' ? c.ep() : c.ep, { method: c.method || 'POST', body }); toast(c.label + ' saved'); closeSheet(); refresh(); }
+    try {
+      if (editing) await api(c.ep + '/' + editing, { method: 'PATCH', body });
+      else await api(typeof c.ep === 'function' ? c.ep() : c.ep, { method: c.method || 'POST', body });
+      toast(c.label + ' saved'); closeSheet(); refresh();
+    }
     catch (err) { $('sheetMsg').textContent = err.message; $('sheetMsg').className = 'err'; }
     finally { $('sheetGo').disabled = false; }
   });
@@ -720,7 +741,7 @@ textarea.in { min-height: 84px; resize: vertical; }
   let items = [], sel = 0, searchT;
   function parseGrammar(q) {
     let m;
-    if ((m = q.match(/^\+\s+(.+)/))) return { label: `Add “${m[1]}” to today`, glyph: '+', hint: 'Enter', run: () => quick('/r/tasks', { title: m[1], scheduled_date: today() }, 'Task added') };
+    if ((m = q.match(/^\+\s+(.+)/))) return { label: `Add “${m[1]}” to today`, glyph: '+', hint: 'Enter', run: () => addTask(m[1]) };
     if ((m = q.match(/^\$\+\s*([\d,]+(?:\.\d{1,2})?)\s*(.*)$/))) return moneyCmd('income', m[1], m[2]);
     if ((m = q.match(/^\$\s*([\d,]+(?:\.\d{1,2})?)\s*(.*)$/))) return moneyCmd('expense', m[1], m[2]);
     if ((m = q.match(/^#\s*(.+)/))) return { label: `Save note “${m[1]}”`, glyph: '#', hint: 'Enter', run: () => quick('/r/notes', { title: m[1], kind: 'idea' }, 'Note saved') };
@@ -734,6 +755,10 @@ textarea.in { min-height: 84px; resize: vertical; }
       if (isLocked('finance')) { toast('Finance is locked. Unlock the vault first.', true); openVault(); return; }
       quick('/r/financial_transactions', { type, amount_minor: minor, currency: cur, date: today(), description: desc || null }, (type === 'expense' ? 'Expense ' : 'Income ') + money(minor, cur) + ' recorded');
     } };
+  }
+  async function addTask(text) {
+    try { const r = await api('/companion/intent', { body: { text, as: 'task' } }); toast(r.say); refresh(); }
+    catch (e) { toast(e.message, true); }
   }
   async function quick(path, body, msg) { try { await api(path, { body }); toast(msg); refresh(); } catch (e) { toast(e.message, true); } }
   function renderMenu() {
@@ -870,9 +895,9 @@ textarea.in { min-height: 84px; resize: vertical; }
           catch (e) { ck.classList.toggle('on'); toast(e.message, true); }
         } }, checkSvg());
         root.append(h('div', { class: 'r' + (done ? ' done' : ''), 'data-key': t.id }, ck,
-          h('span', { class: 'tx' }, t.title),
+          h('button', { class: 'tx edit', title: 'Edit', 'aria-label': 'Edit ' + t.title, onclick: () => openSheet('task', t, t.id) }, t.title),
           t.priority <= 2 && !done ? h('span', { class: 'meta p' + t.priority }, 'P' + t.priority) : null,
-          t.due_date ? h('span', { class: 'meta' }, 'due ' + relDay(t.due_date).toLowerCase()) : null,
+          t.due_date && !done ? h('span', { class: 'meta' + (t.due_date < d.today ? ' late' : t.due_date === d.today ? ' soon' : '') }, (t.due_date < d.today ? 'overdue · ' : 'due ') + relDay(t.due_date).toLowerCase()) : null,
           h('button', { class: 'star' + (t.is_top3 ? ' on' : ''), 'aria-pressed': String(!!t.is_top3), 'aria-label': t.is_top3 ? 'Remove from top three' : 'Make a top-three priority', onclick: async () => { await api('/r/tasks/' + t.id, { method: 'PATCH', body: { is_top3: !t.is_top3 } }); refresh(); } }, t.is_top3 ? '★' : '☆')));
       }
     });
@@ -1024,7 +1049,7 @@ textarea.in { min-height: 84px; resize: vertical; }
     e.preventDefault();
     const v = $('addTaskIn').value.trim(); if (!v) return;
     $('addTaskIn').value = '';
-    await quick('/r/tasks', { title: v, scheduled_date: today() }, 'Task added');
+    await addTask(v);
   });
 
   function tickClock() { $('clock').textContent = fmt({ weekday: 'short', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).format(new Date()) + ' · Dhaka'; }
