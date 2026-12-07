@@ -12,6 +12,7 @@
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin data-external>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400&display=swap" data-external>
+<script>try{if(localStorage.getItem('rooted-theme')==='terminal')document.documentElement.dataset.theme='terminal'}catch(e){}addEventListener('storage',function(e){if(e.key==='rooted-theme'){if(e.newValue==='terminal')document.documentElement.dataset.theme='terminal';else delete document.documentElement.dataset.theme}});</script>
 <style>
 /* Layout: an instrument for one day, not a dashboard. Marginalia grid: section names sit in a left margin
    like an annotated ledger; content runs in one calm column. Signature element: a daylight ribbon for
@@ -280,6 +281,39 @@ textarea.in { min-height: 84px; resize: vertical; }
   .grammar, .prompt .kbd { display: none; }
   .ribbon .evl { display: none; }
 }
+
+[data-theme='terminal'] {
+  --bg: #000300; --ink: #5dff7a; --ink-2: #3fd85c; --ink-3: #2a9e3f; --ink-4: #1d6e2c;
+  --rule: #0b2a12; --rule-2: #124a1d; --lift: #011004;
+  --accent: #39ff14; --accent-ink: #001a00; --accent-soft: rgba(57, 255, 20, 0.1);
+  --sun: #d4ff3a; --sun-soft: rgba(212, 255, 58, 0.14); --crit: #ff4d3a; --warn: #d4ff3a;
+  --f-display: 'Cascadia Mono', 'JetBrains Mono', 'Roboto Mono', 'Droid Sans Mono', Consolas, ui-monospace, monospace; --f-ui: 'Cascadia Mono', 'JetBrains Mono', 'Roboto Mono', 'Droid Sans Mono', Consolas, ui-monospace, monospace; --f-mono: 'Cascadia Mono', 'JetBrains Mono', 'Roboto Mono', 'Droid Sans Mono', Consolas, ui-monospace, monospace;
+}
+
+/* ================= TERMINAL: green phosphor on an old CRT (Settings → Appearance) ================= */
+[data-theme='terminal'] body { background: radial-gradient(120% 90% at 50% 35%, #021a06 0%, #000600 55%, #000 100%) fixed !important; text-shadow: 0 0 1px rgba(93, 255, 122, 0.85), 0 0 6px rgba(57, 255, 20, 0.4), 0 0 18px rgba(57, 255, 20, 0.14); letter-spacing: 0.01em; }
+[data-theme='terminal'] *, [data-theme='terminal'] *::before, [data-theme='terminal'] *::after { border-radius: 0 !important; font-style: normal !important; }
+[data-theme='terminal'] ::selection { background: #39ff14; color: #000; text-shadow: none; }
+[data-theme='terminal'] input, [data-theme='terminal'] textarea { caret-color: #39ff14; }
+[data-theme='terminal'] body::before, [data-theme='terminal'] body::after { content: ''; position: fixed; inset: 0; pointer-events: none; z-index: 2147483000; }
+[data-theme='terminal'] body::before {
+  background:
+    repeating-linear-gradient(to bottom, rgba(0, 0, 0, 0) 0, rgba(0, 0, 0, 0) 2px, rgba(0, 0, 0, 0.3) 3px, rgba(0, 0, 0, 0) 4px),
+    repeating-linear-gradient(to right, rgba(255, 0, 60, 0.022) 0 1px, rgba(0, 255, 80, 0.018) 1px 2px, rgba(0, 120, 255, 0.022) 2px 3px);
+  animation: crt-flicker 6s infinite steps(60);
+}
+[data-theme='terminal'] body::after {
+  background:
+    linear-gradient(to bottom, rgba(57, 255, 20, 0) 0%, rgba(57, 255, 20, 0.06) 50%, rgba(57, 255, 20, 0) 100%) 0 -30vh / 100% 30vh no-repeat,
+    radial-gradient(ellipse at center, rgba(0, 0, 0, 0) 60%, rgba(0, 0, 0, 0.55) 100%);
+  animation: crt-roll 8s linear infinite;
+}
+@keyframes crt-roll { to { background-position: 0 130vh, 0 0; } }
+@keyframes crt-flicker { 0%, 100% { opacity: 0.92; } 7% { opacity: 0.86; } 8% { opacity: 0.96; } 41% { opacity: 0.9; } 42% { opacity: 0.98; } 77% { opacity: 0.88; } }
+@keyframes crt-blink { 50% { opacity: 0; } }
+html.crt-boot body > * { animation: crt-boot 820ms cubic-bezier(0.2, 0.9, 0.2, 1); }
+@keyframes crt-boot { 0% { transform: scaleY(0.004) scaleX(0.6); filter: brightness(6); } 35% { transform: scaleY(0.004) scaleX(1); filter: brightness(4); } 70% { transform: scaleY(1.02); filter: brightness(1.6); } 100% { transform: none; filter: none; } }
+@media (prefers-reduced-motion: reduce) { [data-theme='terminal'] body::before, [data-theme='terminal'] body::after { animation: none; } }
 </style>
 
 <div class="page">
